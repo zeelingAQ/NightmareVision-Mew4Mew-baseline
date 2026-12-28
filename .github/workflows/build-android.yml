@@ -182,9 +182,6 @@ jobs:
             "https://api.github.com/repos/zeelingAQ/NightmareVision-Mew4Mew/releases/assets/$AID" -o /tmp/content.zip
           rm -rf content && mkdir -p content
           unzip -qo /tmp/content.zip -d .
-          cp -f patch/suki_window.hx content/Mew-Mew/songs/suki/window.hx
-          echo "--- suki/window.hx ---"; wc -l content/Mew-Mew/songs/suki/window.hx
-          grep -n "isMobilePlatform) enabled" content/Mew-Mew/songs/suki/window.hx || true
           ls content && du -sh content
           find content -maxdepth 2 -name meta.json | head
 

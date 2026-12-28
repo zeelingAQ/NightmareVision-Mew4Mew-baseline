@@ -29,6 +29,11 @@ class FakeWindow
 		if (inited) return;
 		inited = true;
 		if (Lib.current == null || Lib.current.stage == null) return;
+		// 画面缩小后露出的底色必须是纯黑（桌面观感），否则会读到窗口默认底色，看着就是一圈「灰边」。
+		try {
+			var w:Dynamic = Lib.current.stage.window;
+			w.backgroundColor = 0xFF000000;
+		} catch (e:Dynamic) {}
 		Lib.current.stage.addEventListener(Event.ENTER_FRAME, _ -> apply());
 	}
 
@@ -63,14 +68,32 @@ class FakeWindow
 		final dispH = bounds.height > 0 ? bounds.height : stage.stageHeight;
 		if (dispW <= 0 || dispH <= 0) return;
 
-		// 脚本可能还没写过尺寸，这时按满屏算
-		final w = win.width > 0 ? win.width : dispW;
-		final h = win.height > 0 ? win.height : dispH;
+		// 先接住脚本意图，再立刻把「真窗口」压回满屏。
+		// 顺序不能反：先读后写。脚本每帧都会把想要的大小写进来，我们读完就还原，
+		// 这样真窗口始终是满屏 → 只有假窗口这一套缩放，不会两套叠加出现灰边。
+		// 全程只碰 __width/__height/__x/__y 这些纯字段，不走 lime 后端 setter，所以不卡。
+		var w:Float = dispW;
+		var h:Float = dispH;
+		var wx:Float = 0;
+		var wy:Float = 0;
+		@:privateAccess
+		{
+			final iw = win.__width;
+			final ih = win.__height;
+			wx = win.__x;
+			wy = win.__y;
+			if (iw > 0) w = iw;
+			if (ih > 0) h = ih;
+			if (win.__width != Std.int(dispW)) win.__width = Std.int(dispW);
+			if (win.__height != Std.int(dispH)) win.__height = Std.int(dispH);
+			if (win.__x != 0) win.__x = 0;
+			if (win.__y != 0) win.__y = 0;
+		}
 
 		game.scaleX = w / dispW;
 		game.scaleY = h / dispH;
-		game.x = (win.x / dispW) * stage.stageWidth;
-		game.y = (win.y / dispH) * stage.stageHeight;
+		game.x = (wx / dispW) * stage.stageWidth;
+		game.y = (wy / dispH) * stage.stageHeight;
 		game.alpha = alpha < 0 ? 0 : (alpha > 1 ? 1 : alpha);
 	}
 }
