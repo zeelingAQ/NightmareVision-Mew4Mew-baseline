@@ -90,6 +90,13 @@ function onLoad() {
 }
 
 function onCreatePost() {
+	// 手机线：满屏且不留边。引擎默认 FunkinRatioScaleMode 保比例，20:9 屏上跑 16:9 画面
+	// 左右会留两条黑边；这里置 fillScreen 让画面铺满屏幕（超出部分裁掉）。
+	// 离开本曲时 onDestroy/onEndSong 会 new 一个默认 scaleMode，自动恢复。
+	if (isMobilePlatform){
+		var sm = FlxG.scaleMode;
+		if (Std.isOfType(sm, FunkinRatioScaleMode)) cast(sm, FunkinRatioScaleMode).fillScreen = true;
+	}
 	if (ClientPrefs.windowEffects){
 		windowModchart();
 		if (isMobilePlatform){
