@@ -33,7 +33,10 @@
     
     <assets path="assets" include="*.ttf|*.otf" type="binary" nocompress="true"/>
 
-    <assets path='content' embed='false' if="MODS_ALLOWED" unless="ASSET_REDIRECT"/>
+    <!-- 模组字体必须按 binary 打包：不写 type 时 lime 会把 .ttf 打成 FONT 类型，
+         而 copyFromAPK 取字节按 BINARY 查，导致 fonts 目录只建文件夹、里面没文件 -->
+    <assets path="content" include="*.ttf|*.otf" type="binary" nocompress="true" if="MODS_ALLOWED" unless="ASSET_REDIRECT"/>
+    <assets path='content' exclude="*.ttf|*.otf" embed='false' if="MODS_ALLOWED" unless="ASSET_REDIRECT"/>
 
     <!--OpenAL config-->    <!-- appreciate you cyn0x8 and smokey for finding this -->
     <section if="desktop">
