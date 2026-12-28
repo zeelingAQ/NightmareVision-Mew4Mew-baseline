@@ -184,13 +184,20 @@ class FakeWindow
 		if (!origZoom.exists(cam))
 		{
 			origZoom.set(cam, cam.zoom);
-			origPos.set(cam, [cam.x, cam.y]);
+			origPos.set(cam, [cam.x, cam.y, cam.width, cam.height]);
 		}
 
-		// 直接接管 zoom：模组每拍的 camZooming 会和「乘系数」打架，逐帧相加会越缩越小。
-		cam.zoom = s;
-		cam.x = (FlxG.width - FlxG.width * s) * 0.5 + offX;
-		cam.y = (FlxG.height - FlxG.height * s) * 0.5 + offY;
+		// 视口和 zoom 必须按同一个 s 一起缩，缺一个都不行：
+		// 只改 zoom → 视口仍满屏，画面被挤到一个角（就是「位置不对、被东西挡住」）；
+		// 只改视口 → 内容尺寸不变，画面被裁掉两边。
+		// 两者同乘 s：可见世界范围 = width / zoom = (W·s) / (zoom₀·s)，和原来完全一致，
+		// 所以是「整幅画面等比缩小」，不是二次缩放。
+		final z0 = origZoom.get(cam);
+		cam.width = FlxG.width * s;
+		cam.height = FlxG.height * s;
+		cam.zoom = z0 * s;
+		cam.x = (FlxG.width - cam.width) * 0.5 + offX;
+		cam.y = (FlxG.height - cam.height) * 0.5 + offY;
 	}
 
 	/** 一个铺满屏幕、纯黑、不透明的相机，插在相机链最前面垫底。 */
@@ -232,6 +239,8 @@ class FakeWindow
 			{
 				cam.x = p[0];
 				cam.y = p[1];
+				cam.width = p[2];
+				cam.height = p[3];
 			}
 			cam.alpha = 1;
 		}
