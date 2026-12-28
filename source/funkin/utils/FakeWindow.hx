@@ -39,6 +39,10 @@ class FakeWindow
 	/** 被我们接管的相机 → 它原本的 x/y，还原时用。 */
 	static var origPos:Map<FlxCamera, Array<Float>> = new Map();
 
+	/** 每帧在 scroll 上加过多少，用来先减掉再重加，避免相机没被 follow 重置时偏移累积。 */
+	static var shiftX:Map<FlxCamera, Float> = new Map();
+	static var shiftY:Map<FlxCamera, Float> = new Map();
+
 	/**
 	 * 最近一次「脚本想要」的窗口几何。
 	 *
@@ -61,7 +65,17 @@ class FakeWindow
 		inited = true;
 		if (Lib.current == null || Lib.current.stage == null) return;
 
-		Lib.current.stage.addEventListener(Event.ENTER_FRAME, _ -> apply());
+		// 必须挂在 state 更新之后、渲染之前：camGame 的 scroll 每帧会被 follow 重算，
+		// 挂在 ENTER_FRAME 上有可能被它覆盖掉，画面就会缩在左上角而不居中。
+		var hooked:Bool = false;
+		try
+		{
+			FlxG.signals.postUpdate.add(apply);
+			hooked = true;
+		}
+		catch (e:Dynamic) {}
+
+		if (!hooked) Lib.current.stage.addEventListener(Event.ENTER_FRAME, _ -> apply());
 	}
 
 	/** 还原成铺满屏幕（等价于桌面端重新居中回到初始大小）。 */
@@ -185,19 +199,30 @@ class FakeWindow
 		{
 			origZoom.set(cam, cam.zoom);
 			origPos.set(cam, [cam.x, cam.y, cam.width, cam.height]);
+			shiftX.set(cam, 0);
+			shiftY.set(cam, 0);
 		}
 
-		// 视口和 zoom 必须按同一个 s 一起缩，缺一个都不行：
-		// 只改 zoom → 视口仍满屏，画面被挤到一个角（就是「位置不对、被东西挡住」）；
-		// 只改视口 → 内容尺寸不变，画面被裁掉两边。
-		// 两者同乘 s：可见世界范围 = width / zoom = (W·s) / (zoom₀·s)，和原来完全一致，
-		// 所以是「整幅画面等比缩小」，不是二次缩放。
-		final z0 = origZoom.get(cam);
-		cam.width = Std.int(FlxG.width * s);
-		cam.height = Std.int(FlxG.height * s);
-		cam.zoom = z0 * s;
-		cam.x = (FlxG.width - cam.width) * 0.5 + offX;
-		cam.y = (FlxG.height - cam.height) * 0.5 + offY;
+		// cam.width/height 不能动：那是相机的画布尺寸，改字段不会重建画布，改完直接黑屏。
+		// 所以只改 zoom（内容变小），再用 scroll 把世界中心挪到屏幕中心。
+		final z = origZoom.get(cam) * s;
+
+		// 先把上一帧自己加的偏移减掉：被 follow 的相机每帧会被重置，
+		// 不被 follow 的（如 camHUD）没人重置，不减就逐帧累积成飞出去。
+		cam.scroll.x -= shiftX.get(cam);
+		cam.scroll.y -= shiftY.get(cam);
+
+		cam.zoom = z;
+
+		// 世界点 W/2 要落在屏幕 W/2：screenX = (worldX - scroll.x) * zoom + cam.x
+		// → scroll.x = W/2 - (cam.width/2) / zoom；脚本给的位移按 zoom 折算成世界单位。
+		final nx = FlxG.width * 0.5 - (cam.width * 0.5) / z - offX / z;
+		final ny = FlxG.height * 0.5 - (cam.height * 0.5) / z - offY / z;
+
+		cam.scroll.x += nx;
+		cam.scroll.y += ny;
+		shiftX.set(cam, nx);
+		shiftY.set(cam, ny);
 	}
 
 	/** 一个铺满屏幕、纯黑、不透明的相机，插在相机链最前面垫底。 */
@@ -233,6 +258,8 @@ class FakeWindow
 		for (cam in origZoom.keys())
 		{
 			if (cam == null) continue;
+			cam.scroll.x -= shiftX.exists(cam) ? shiftX.get(cam) : 0;
+			cam.scroll.y -= shiftY.exists(cam) ? shiftY.get(cam) : 0;
 			cam.zoom = origZoom.get(cam);
 			final p = origPos.get(cam);
 			if (p != null)
@@ -246,6 +273,8 @@ class FakeWindow
 		}
 		origZoom.clear();
 		origPos.clear();
+		shiftX.clear();
+		shiftY.clear();
 
 		if (bgCam != null)
 		{
