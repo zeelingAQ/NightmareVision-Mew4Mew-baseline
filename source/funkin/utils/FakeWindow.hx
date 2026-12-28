@@ -46,6 +46,9 @@ class FakeWindow
 			bg.graphics.beginFill(0xFF000000);
 			bg.graphics.drawRect(0, 0, 1, 1);
 			bg.graphics.endFill();
+			// 底板不能吃触摸事件，否则整个游戏点不动
+			bg.mouseEnabled = false;
+			bg.mouseChildren = false;
 			var root = Lib.current;
 			if (root != null) root.addChildAt(bg, 0);
 		}
