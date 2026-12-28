@@ -104,7 +104,7 @@ jobs:
           if [ -n "$AID" ]; then
             echo "asset=$AID"
             curl -fsSL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/octet-stream" \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/assets/$AID" -o /tmp/lime-android.zip
+              "https://api.github.com/repos/zeelingAQ/NightmareVision-Mew4Mew/releases/assets/$AID" -o /tmp/lime-android.zip
             unzip -qo /tmp/lime-android.zip -d .haxelib/lime/git
           fi
           if [ -f .haxelib/lime/git/ndll/Linux64/lime.ndll ] && ls .haxelib/lime/git/ndll/Android/liblime*.so >/dev/null 2>&1; then
@@ -162,7 +162,7 @@ jobs:
             # 会报 Primitive not found : lime@lime_bytes_write_file(2)。
             # 预编译附件里带了 fork 编出来的 Linux64 lime.ndll，从那里取。
             TAG="lime-android-${LIME_HASH:0:12}"
-            gh release download "$TAG" -p 'lime-android-*.zip' -D /tmp/limendl2 --clobber && \
+            gh release download "$TAG" -R zeelingAQ/NightmareVision-Mew4Mew -p 'lime-android-*.zip' -D /tmp/limendl2 --clobber && \
               unzip -qo /tmp/limendl2/lime-android-*.zip -d .haxelib/lime/git || true
           fi
           test -f .haxelib/lime/git/ndll/Linux64/lime.ndll || { echo "缺少 fork 编译的宿主 lime.ndll"; exit 1; }
