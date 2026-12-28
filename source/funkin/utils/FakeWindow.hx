@@ -28,6 +28,25 @@ class FakeWindow
 	/** 铺满屏幕的纯黑背板，垫在游戏画面下面；画面缩小后露出的就是它。 */
 	static var bg:Sprite;
 
+	/** 是否已把黑底挂到 game 的父容器、并让父容器底色变黑（只做一次）。 */
+	static var parentFixed:Bool = false;
+
+	/**
+	 * 最近一次「脚本想要」的窗口几何。
+	 *
+	 * 真窗口的 __width/__height/__x/__y 每帧都会被压回满屏，所以不能每帧直接读字段当意图：
+	 * 脚本在同一帧里连着调 setWindowSize 然后 setWindowPosition，第二次 apply 读到的
+	 * 已经是压回后的满屏值，会立刻把缩放覆盖回满屏——表现就是「有位移、但不缩小」。
+	 */
+	static var lastW:Float = -1;
+	static var lastH:Float = -1;
+	static var lastX:Float = 0;
+	static var lastY:Float = 0;
+
+	/** 上次压回满屏时写进字段的值，用来区分「脚本写的新值」与「我们自己压回的值」。 */
+	static var backW:Float = -1;
+	static var backH:Float = -1;
+
 	public static function init():Void
 	{
 		if (inited) return;
@@ -49,8 +68,7 @@ class FakeWindow
 			// 底板不能吃触摸事件，否则整个游戏点不动
 			bg.mouseEnabled = false;
 			bg.mouseChildren = false;
-			var root = Lib.current;
-			if (root != null) root.addChildAt(bg, 0);
+			// 挂载统一放到 apply() 里做：必须和 FlxG.game 同一个父容器、并排在它下面。
 		}
 
 		Lib.current.stage.addEventListener(Event.ENTER_FRAME, _ -> apply());
@@ -122,6 +140,21 @@ class FakeWindow
 			if (win.__y != 0) win.__y = 0;
 			backW = dispW;
 			backH = dispH;
+		}
+
+		// 首次：把黑底挂到 game 的父容器、并让它排在 game 之下。
+		// 只 new 出来不加进显示树是看不见的（上一版就是这个错）。
+		if (!parentFixed){
+			var p = game.parent;
+			if (p != null && Std.is(p, Sprite)){
+				var sp:Sprite = cast p;
+				sp.opaqueBackground = 0xFF000000;
+				if (bg != null){
+					if (bg.parent != sp) sp.addChildAt(bg, 0);
+					else sp.setChildIndex(bg, 0);
+				}
+				parentFixed = true;
+			}
 		}
 
 		// 还没有任何意图时按满屏算
