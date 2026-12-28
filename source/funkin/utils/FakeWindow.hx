@@ -3,6 +3,7 @@ package funkin.utils;
 #if (android || ios)
 import flixel.FlxG;
 import openfl.Lib;
+import openfl.display.Sprite;
 import openfl.events.Event;
 
 /**
@@ -24,6 +25,9 @@ class FakeWindow
 	/** 是否已挂上每帧刷新。 */
 	public static var inited(default, null):Bool = false;
 
+	/** 铺满屏幕的纯黑背板，垫在游戏画面下面；画面缩小后露出的就是它。 */
+	static var bg:Sprite;
+
 	public static function init():Void
 	{
 		if (inited) return;
@@ -34,6 +38,18 @@ class FakeWindow
 			var w:Dynamic = Lib.current.stage.window;
 			w.backgroundColor = 0xFF000000;
 		} catch (e:Dynamic) {}
+
+		// 真正的黑底：垫一层纯黑 Sprite 在游戏画面底下。
+		// 只设窗口底色在安卓上不可靠（走到的是 lime 的默认清屏色），露出来的就是那种 (#1b1a1f) 深灰。
+		if (bg == null){
+			bg = new Sprite();
+			bg.graphics.beginFill(0xFF000000);
+			bg.graphics.drawRect(0, 0, 1, 1);
+			bg.graphics.endFill();
+			var root = Lib.current;
+			if (root != null) root.addChildAt(bg, 0);
+		}
+
 		Lib.current.stage.addEventListener(Event.ENTER_FRAME, _ -> apply());
 	}
 
@@ -89,6 +105,16 @@ class FakeWindow
 			if (win.__x != 0) win.__x = 0;
 			if (win.__y != 0) win.__y = 0;
 		}
+
+		if (bg != null){
+			bg.scaleX = dispW;
+			bg.scaleY = dispH;
+			bg.x = 0;
+			bg.y = 0;
+		}
+
+		// 游戏画面内部那些没被相机覆盖的地方（letterbox）也会露出底色，一并不黑。
+		FlxG.bgColor = 0xFF000000;
 
 		game.scaleX = w / dispW;
 		game.scaleY = h / dispH;
