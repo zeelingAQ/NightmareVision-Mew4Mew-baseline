@@ -116,9 +116,6 @@ class FakeWindow
 			bg.y = 0;
 		}
 
-		// 游戏画面内部那些没被相机覆盖的地方（letterbox）也会露出底色，一并不黑。
-		FlxG.bgColor = 0xFF000000;
-
 		game.scaleX = w / dispW;
 		game.scaleY = h / dispH;
 		game.x = (wx / dispW) * stage.stageWidth;
