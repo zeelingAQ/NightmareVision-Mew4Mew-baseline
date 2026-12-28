@@ -194,7 +194,7 @@ class StorageSystem
 						if (FileSystem.exists(fullTargetPath) && !forceOverwrite) continue;
 						
 						var fileBytes:Bytes = null;
-						try { fileBytes = Assets.getBytes(assetPath, null); } catch (e:Dynamic) {}
+						try { fileBytes = Assets.getBytes(assetPath); } catch (e:Dynamic) {}
 						
 						if (fileBytes != null)
 						{
@@ -205,7 +205,7 @@ class StorageSystem
 						{
 							try
 							{
-								var b:ByteArray = Assets.getBytes(assetPath, null);
+								var b:ByteArray = Assets.getBytes(assetPath);
 								if (b != null)
 								{
 									File.saveBytes(fullTargetPath, Bytes.ofData(b));
