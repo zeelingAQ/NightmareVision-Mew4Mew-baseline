@@ -1,17 +1,23 @@
 package funkin.utils;
 
 #if (android || ios)
+import flixel.FlxCamera;
 import flixel.FlxG;
+import funkin.states.PlayState;
 import openfl.Lib;
-import openfl.display.Sprite;
 import openfl.events.Event;
 
 /**
  * 手机版「假窗口」。
  *
  * 桌面端模组会用 `songs/suki/window.hx` 真去改操作系统窗口的位置/大小/透明度，
- * 手机上没有可移动窗口，于是这里把**整个游戏画面**当成一个窗口来变换：
- * 缩放 + 平移 + 透明度，四周露出黑色底（模拟桌面），观感与桌面一致。
+ * 手机上没有可移动窗口，于是这里把**游戏内容**当成一个窗口来缩放：
+ * 缩放 + 平移 + 透明度，四周露出纯黑（模拟桌面）。
+ *
+ * 关键：「窗口」必须落在**相机**上，不能落在 `FlxG.game` 这个 sprite 上。
+ * 把整帧画成一个 sprite 再让 GPU 采样，缩放后采样坐标越过贴图边界会被 repeat 环绕，
+ * 表现就是等距小格平铺；它自己又不负责清屏，所以还会露出上一帧的残影。
+ * 改相机则由引擎在自己的渲染管线里按视口重画，两种现象都不会出现。
  *
  * 数据来源：脚本直接写 `FlxG.stage.window.width/height/x/y`，这些值在 lime 侧
  * 是纯 Haxe 字段（安卓后端不会真的改窗口），所以能原样读到；透明度因为 lime 走
@@ -19,17 +25,19 @@ import openfl.events.Event;
  */
 class FakeWindow
 {
-	/** 假窗口透明度，由 WindowUtil.set_opacity 写入。 */
+	/** 假窗口透明度，由 WindowUtil.set_opacity 写入。作用在内容相机和 HUD 相机上。 */
 	public static var alpha:Float = 1;
 
 	/** 是否已挂上每帧刷新。 */
 	public static var inited(default, null):Bool = false;
 
-	/** 铺满屏幕的纯黑背板，垫在游戏画面下面；画面缩小后露出的就是它。 */
-	static var bg:Sprite;
+	/** 垫在相机链最前面的全屏黑底相机：画面缩小后露出的是它，而不是上一帧的残留。 */
+	static var bgCam:FlxCamera;
 
-	/** 是否已把黑底挂到 game 的父容器、并让父容器底色变黑（只做一次）。 */
-	static var parentFixed:Bool = false;
+	/** 被我们接管的相机 → 它原本的 zoom，还原时用。 */
+	static var origZoom:Map<FlxCamera, Float> = new Map();
+	/** 被我们接管的相机 → 它原本的 x/y，还原时用。 */
+	static var origPos:Map<FlxCamera, Array<Float>> = new Map();
 
 	/**
 	 * 最近一次「脚本想要」的窗口几何。
@@ -52,24 +60,6 @@ class FakeWindow
 		if (inited) return;
 		inited = true;
 		if (Lib.current == null || Lib.current.stage == null) return;
-		// 画面缩小后露出的底色必须是纯黑（桌面观感），否则会读到窗口默认底色，看着就是一圈「灰边」。
-		try {
-			var w:Dynamic = Lib.current.stage.window;
-			w.backgroundColor = 0xFF000000;
-		} catch (e:Dynamic) {}
-
-		// 真正的黑底：垫一层纯黑 Sprite 在游戏画面底下。
-		// 只设窗口底色在安卓上不可靠（走到的是 lime 的默认清屏色），露出来的就是那种 (#1b1a1f) 深灰。
-		if (bg == null){
-			bg = new Sprite();
-			bg.graphics.beginFill(0xFF000000);
-			bg.graphics.drawRect(0, 0, 1, 1);
-			bg.graphics.endFill();
-			// 底板不能吃触摸事件，否则整个游戏点不动
-			bg.mouseEnabled = false;
-			bg.mouseChildren = false;
-			// 挂载统一放到 apply() 里做：必须和 FlxG.game 同一个父容器、并排在它下面。
-		}
 
 		Lib.current.stage.addEventListener(Event.ENTER_FRAME, _ -> apply());
 	}
@@ -78,6 +68,11 @@ class FakeWindow
 	public static function reset():Void
 	{
 		alpha = 1;
+		lastW = -1;
+		lastH = -1;
+		lastX = 0;
+		lastY = 0;
+
 		final win = FlxG.stage.window;
 		final bounds = win.display.bounds;
 		@:privateAccess
@@ -87,31 +82,33 @@ class FakeWindow
 			win.__x = 0;
 			win.__y = 0;
 		}
-		lastW = bounds.width;
-		lastH = bounds.height;
-		lastX = 0;
-		lastY = 0;
-		apply();
+		backW = bounds.width;
+		backH = bounds.height;
+
+		restoreCams();
 	}
 
-	/** 把「想要的窗口几何」投射到游戏画面上。 */
+	/** 把「想要的窗口几何」投射到相机上。 */
 	public static function apply():Void
 	{
 		final game = FlxG.game;
-		if (game == null) return;
+		final stage = Lib.current.stage;
+		if (game == null || stage == null) return;
+
+		// 这一层不再承担缩放：sprite 变换会让 GPU 越界采样出现平铺。统一压回原状。
+		game.scaleX = 1;
+		game.scaleY = 1;
+		game.x = 0;
+		game.y = 0;
+		game.alpha = 1;
 
 		final win = FlxG.stage.window;
-		final stage = Lib.current.stage;
-		if (stage == null) return;
-
 		final bounds = win.display.bounds;
 		final dispW = bounds.width > 0 ? bounds.width : stage.stageWidth;
 		final dispH = bounds.height > 0 ? bounds.height : stage.stageHeight;
 		if (dispW <= 0 || dispH <= 0) return;
 
 		// 先接住脚本意图，再立刻把「真窗口」压回满屏。
-		// 顺序不能反：先读后写。脚本每帧都会把想要的大小写进来，我们读完就还原，
-		// 这样真窗口始终是满屏 → 只有假窗口这一套缩放，不会两套叠加出现灰边。
 		// 全程只碰 __width/__height/__x/__y 这些纯字段，不走 lime 后端 setter，所以不卡。
 		@:privateAccess
 		{
@@ -133,7 +130,7 @@ class FakeWindow
 				lastY = iy;
 			}
 
-			// 压回满屏（纯字段赋值，不走 lime 后端，不会触发重布局）
+			// 压回满屏（纯字段赋值，不走 lime 后端，不会触发重布局、不会二次缩放）
 			if (win.__width != Std.int(dispW)) win.__width = Std.int(dispW);
 			if (win.__height != Std.int(dispH)) win.__height = Std.int(dispH);
 			if (win.__x != 0) win.__x = 0;
@@ -142,39 +139,110 @@ class FakeWindow
 			backH = dispH;
 		}
 
-		// 首次：把黑底挂到 game 的父容器、并让它排在 game 之下。
-		// 只 new 出来不加进显示树是看不见的（上一版就是这个错）。
-		if (!parentFixed){
-			var p = game.parent;
-			if (p != null && Std.is(p, Sprite)){
-				var sp:Sprite = cast p;
-				sp.opaqueBackground = 0xFF000000;
-				if (bg != null){
-					if (bg.parent != sp) sp.addChildAt(bg, 0);
-					else sp.setChildIndex(bg, 0);
-				}
-				parentFixed = true;
+		final winW = lastW > 0 ? lastW : dispW;
+		final winH = lastH > 0 ? lastH : dispH;
+
+		// 单一等比系数：画面比例始终跟着屏幕走，不会二次缩放。
+		var s = Math.min(winW / dispW, winH / dispH);
+		if (s > 1) s = 1;
+		if (s <= 0) s = 1;
+
+		// 脚本给的 x/y 是「窗口左上角」，换算成相对居中的位移量。
+		// 这样即使 s 与实际窗口尺寸略有出入，画面也始终居中，不会贴左上。
+		final kx = FlxG.width / dispW;
+		final ky = FlxG.height / dispH;
+		final offX = (lastX - (dispW - winW) * 0.5) * kx;
+		final offY = (lastY - (dispH - winH) * 0.5) * ky;
+
+		applyToCams(s, offX, offY, alpha);
+	}
+
+	static function applyToCams(s:Float, offX:Float, offY:Float, a:Float):Void
+	{
+		final ps = PlayState.instance;
+		if (ps == null)
+		{
+			restoreCams();
+			return;
+		}
+
+		ensureBgCam();
+
+		scaleCam(ps.camGame, s, offX, offY);
+		scaleCam(ps.camHUD, s, offX, offY);
+
+		// camOther 与 virtualPadCam 一律不动：
+		// camOther 挂黑幕/调试/过场，virtualPadCam 一缩按键就变小、触控区还对不上。
+		final al = a < 0 ? 0 : (a > 1 ? 1 : a);
+		ps.camGame.alpha = al;
+		ps.camHUD.alpha = al;
+	}
+
+	static function scaleCam(cam:FlxCamera, s:Float, offX:Float, offY:Float):Void
+	{
+		if (cam == null) return;
+		if (!origZoom.exists(cam))
+		{
+			origZoom.set(cam, cam.zoom);
+			origPos.set(cam, [cam.x, cam.y]);
+		}
+
+		// 直接接管 zoom：模组每拍的 camZooming 会和「乘系数」打架，逐帧相加会越缩越小。
+		cam.zoom = s;
+		cam.x = (FlxG.width - FlxG.width * s) * 0.5 + offX;
+		cam.y = (FlxG.height - FlxG.height * s) * 0.5 + offY;
+	}
+
+	/** 一个铺满屏幕、纯黑、不透明的相机，插在相机链最前面垫底。 */
+	static function ensureBgCam():Void
+	{
+		if (bgCam == null)
+		{
+			bgCam = new FlxCamera();
+			bgCam.bgColor = 0xFF000000;
+			bgCam.alpha = 1;
+			bgCam.zoom = 1;
+			bgCam.x = 0;
+			bgCam.y = 0;
+		}
+		bgCam.width = FlxG.width;
+		bgCam.height = FlxG.height;
+
+		// 进歌时 PlayState 会 FlxG.cameras.reset(camGame) 把整条链清空，
+		// 所以每帧都要确认它还在、而且在第 0 位（先画 = 垫在最底下）。
+		final i = FlxG.cameras.list.indexOf(bgCam);
+		if (i != 0)
+		{
+			if (i > 0) FlxG.cameras.list.remove(bgCam);
+			else FlxG.cameras.add(bgCam, false);
+			FlxG.cameras.list.remove(bgCam);
+			FlxG.cameras.list.insert(0, bgCam);
+		}
+	}
+
+	/** 把所有被接管的相机还原成原样，并撤掉黑底相机。 */
+	static function restoreCams():Void
+	{
+		for (cam in origZoom.keys())
+		{
+			if (cam == null) continue;
+			cam.zoom = origZoom.get(cam);
+			final p = origPos.get(cam);
+			if (p != null)
+			{
+				cam.x = p[0];
+				cam.y = p[1];
 			}
+			cam.alpha = 1;
 		}
+		origZoom.clear();
+		origPos.clear();
 
-		// 还没有任何意图时按满屏算
-		var w:Float = lastW > 0 ? lastW : dispW;
-		var h:Float = lastH > 0 ? lastH : dispH;
-		var wx:Float = lastX;
-		var wy:Float = lastY;
-
-		if (bg != null){
-			bg.scaleX = dispW;
-			bg.scaleY = dispH;
-			bg.x = 0;
-			bg.y = 0;
+		if (bgCam != null)
+		{
+			FlxG.cameras.remove(bgCam);
+			bgCam = null;
 		}
-
-		game.scaleX = w / dispW;
-		game.scaleY = h / dispH;
-		game.x = (wx / dispW) * stage.stageWidth;
-		game.y = (wy / dispH) * stage.stageHeight;
-		game.alpha = alpha < 0 ? 0 : (alpha > 1 ? 1 : alpha);
 	}
 }
 #end
