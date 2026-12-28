@@ -193,8 +193,8 @@ class FakeWindow
 		// 两者同乘 s：可见世界范围 = width / zoom = (W·s) / (zoom₀·s)，和原来完全一致，
 		// 所以是「整幅画面等比缩小」，不是二次缩放。
 		final z0 = origZoom.get(cam);
-		cam.width = FlxG.width * s;
-		cam.height = FlxG.height * s;
+		cam.width = Std.int(FlxG.width * s);
+		cam.height = Std.int(FlxG.height * s);
 		cam.zoom = z0 * s;
 		cam.x = (FlxG.width - cam.width) * 0.5 + offX;
 		cam.y = (FlxG.height - cam.height) * 0.5 + offY;
@@ -239,8 +239,8 @@ class FakeWindow
 			{
 				cam.x = p[0];
 				cam.y = p[1];
-				cam.width = p[2];
-				cam.height = p[3];
+				cam.width = Std.int(p[2]);
+				cam.height = Std.int(p[3]);
 			}
 			cam.alpha = 1;
 		}
