@@ -12,6 +12,20 @@ import openfl.Lib;
 class WindowUtil
 {
 	/**
+	 * 当前是否跑在手机（Android / iOS）上。
+	 *
+	 * 模组脚本（如 `songs/suki/window.hx`）用 `WindowUtil.isMobile` 区分手机分支与桌面分支。
+	 * 这个字段以前在引擎里**根本不存在**，hscript 取不到就当 null，于是脚本里所有手机分支
+	 * 一直是 false、反而把桌面分支和 PixelPerfectScaleMode 全跑了一遍——灰边就是这么来的。
+	 * 注意必须是真实静态字段：hscript 是 Reflect 取字段，property 取不到。
+	 */
+	#if (android || ios)
+	public static var isMobile:Bool = true;
+	#else
+	public static var isMobile:Bool = false;
+	#end
+	
+	/**
 	 * The width of the display in pixels.
 	 */
 	public static var monitorResolutionWidth(get, never):Float;
@@ -216,6 +230,27 @@ class WindowUtil
 		#else
 		FlxG.stage.window.x = x;
 		FlxG.stage.window.y = y;
+		#end
+	}
+
+	/**
+	 * Resizes the window.
+	 * @param w The target width.
+	 * @param h The target height.
+	 */
+	public static inline function setWindowSize(w:Int, h:Int)
+	{
+		#if (android || ios)
+		if (w <= 0 || h <= 0) return;
+		@:privateAccess
+		{
+			FlxG.stage.window.__width = w;
+			FlxG.stage.window.__height = h;
+		}
+		FakeWindow.apply();
+		#else
+		FlxG.stage.window.width = w;
+		FlxG.stage.window.height = h;
 		#end
 	}
 	
