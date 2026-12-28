@@ -189,7 +189,7 @@ class StorageSystem
 					
 					if (!FileSystem.exists(targetFolder)) createDirectoryRecursive(targetFolder);
 					
-					if (Assets.exists(assetPath))
+					if (Assets.exists(assetPath, null))
 					{
 						if (FileSystem.exists(fullTargetPath) && !forceOverwrite) continue;
 						
