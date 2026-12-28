@@ -69,6 +69,10 @@ class FakeWindow
 			win.__x = 0;
 			win.__y = 0;
 		}
+		lastW = bounds.width;
+		lastH = bounds.height;
+		lastX = 0;
+		lastY = 0;
 		apply();
 	}
 
@@ -91,23 +95,40 @@ class FakeWindow
 		// 顺序不能反：先读后写。脚本每帧都会把想要的大小写进来，我们读完就还原，
 		// 这样真窗口始终是满屏 → 只有假窗口这一套缩放，不会两套叠加出现灰边。
 		// 全程只碰 __width/__height/__x/__y 这些纯字段，不走 lime 后端 setter，所以不卡。
-		var w:Float = dispW;
-		var h:Float = dispH;
-		var wx:Float = 0;
-		var wy:Float = 0;
 		@:privateAccess
 		{
 			final iw = win.__width;
 			final ih = win.__height;
-			wx = win.__x;
-			wy = win.__y;
-			if (iw > 0) w = iw;
-			if (ih > 0) h = ih;
+			final ix = win.__x;
+			final iy = win.__y;
+
+			// 只有「不等于我们自己压回的那个值」才算脚本写进来的新意图。
+			// 尺寸和位置分开判：脚本的 setWindowSize / setWindowPosition 是两次独立调用。
+			if (iw > 0 && (iw != backW || ih != backH))
+			{
+				lastW = iw;
+				lastH = ih;
+			}
+			if (ix != 0 || iy != 0)
+			{
+				lastX = ix;
+				lastY = iy;
+			}
+
+			// 压回满屏（纯字段赋值，不走 lime 后端，不会触发重布局）
 			if (win.__width != Std.int(dispW)) win.__width = Std.int(dispW);
 			if (win.__height != Std.int(dispH)) win.__height = Std.int(dispH);
 			if (win.__x != 0) win.__x = 0;
 			if (win.__y != 0) win.__y = 0;
+			backW = dispW;
+			backH = dispH;
 		}
+
+		// 还没有任何意图时按满屏算
+		var w:Float = lastW > 0 ? lastW : dispW;
+		var h:Float = lastH > 0 ? lastH : dispH;
+		var wx:Float = lastX;
+		var wy:Float = lastY;
 
 		if (bg != null){
 			bg.scaleX = dispW;
